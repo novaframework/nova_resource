@@ -1,6 +1,8 @@
 -ifndef(NOVA_RESOURCE_HRL).
 -define(NOVA_RESOURCE_HRL, true).
 
+-include_lib("kura/include/kura.hrl").
+
 -record(nr_context, {
     actor = undefined :: term(),
     repo :: module(),
@@ -16,9 +18,9 @@
     accept = [] :: [atom()],
     require = [] :: [atom()],
     changes = [] :: [
-        fun((kura_changeset:changeset(), #nr_context{}) -> kura_changeset:changeset())
+        fun((#kura_changeset{}, #nr_context{}) -> #kura_changeset{})
     ],
-    validations = [] :: [fun((kura_changeset:changeset()) -> kura_changeset:changeset())]
+    validations = [] :: [fun((#kura_changeset{}) -> #kura_changeset{})]
 }).
 
 -record(nr_policy, {

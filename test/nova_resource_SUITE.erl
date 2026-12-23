@@ -263,7 +263,7 @@ filter_query_denied(_Config) ->
 create_success(_Config) ->
     Ctx = admin_ctx(),
     Input = #{params => #{title => <<"Test Post">>, body => <<"Content">>}},
-    {ok, Post} = nova_resource_action:run(test_post, create, Input, Ctx),
+    {ok, #{} = Post} = nova_resource_action:run(test_post, create, Input, Ctx),
     ?assertEqual(<<"Test Post">>, maps:get(title, Post)),
     ?assertEqual(<<"Content">>, maps:get(body, Post)),
     ?assertEqual(1, maps:get(author_id, Post)).
@@ -276,7 +276,7 @@ create_forbidden(_Config) ->
 create_validation_error(_Config) ->
     Ctx = admin_ctx(),
     Input = #{params => #{}},
-    {error, CS} = nova_resource_action:run(test_post, create, Input, Ctx),
+    {error, #kura_changeset{} = CS} = nova_resource_action:run(test_post, create, Input, Ctx),
     ?assertNot(CS#kura_changeset.valid).
 
 read_all(_Config) ->
@@ -288,8 +288,7 @@ read_all(_Config) ->
         #{params => #{title => <<"Read Test">>}},
         Ctx
     ),
-    {ok, Posts} = nova_resource_action:run(test_post, read, #{}, Ctx),
-    ?assert(length(Posts) >= 1).
+    {ok, [_ | _]} = nova_resource_action:run(test_post, read, #{}, Ctx).
 
 read_scoped(_Config) ->
     AdminCtx = admin_ctx(),
@@ -303,22 +302,21 @@ read_scoped(_Config) ->
     ),
     %% Read as author (id = 2) — should only see own posts
     {ok, Posts} = nova_resource_action:run(test_post, read, #{}, AuthorCtx),
+    true = is_list(Posts),
     lists:foreach(
-        fun(P) -> ?assertEqual(2, maps:get(author_id, P)) end,
+        fun(#{author_id := AuthorId}) -> ?assertEqual(2, AuthorId) end,
         Posts
     ).
 
 read_get_by_id(_Config) ->
     Ctx = admin_ctx(),
-    {ok, Post} = nova_resource_action:run(
+    {ok, #{id := Id}} = nova_resource_action:run(
         test_post,
         create,
         #{params => #{title => <<"Get By Id">>}},
         Ctx
     ),
-    Id = maps:get(id, Post),
-    {ok, Found} = nova_resource_action:run(test_post, read, #{get => Id}, Ctx),
-    ?assertEqual(Id, maps:get(id, Found)).
+    {ok, #{id := Id}} = nova_resource_action:run(test_post, read, #{get => Id}, Ctx).
 
 update_success(_Config) ->
     Ctx = admin_ctx(),
@@ -334,7 +332,7 @@ update_success(_Config) ->
         #{record => Post, params => #{title => <<"After Update">>}},
         Ctx
     ),
-    ?assertEqual(<<"After Update">>, maps:get(title, Updated)).
+    ?assertMatch(#{title := <<"After Update">>}, Updated).
 
 update_forbidden(_Config) ->
     AdminCtx = admin_ctx(),
@@ -438,7 +436,7 @@ aggregate_count(_Config) ->
         #{params => #{title => <<"Agg 2">>}},
         Ctx
     ),
-    {ok, Result} = nova_resource_aggregate:compute(
+    {ok, #{} = Result} = nova_resource_aggregate:compute(
         test_post,
         total_count,
         (Ctx)#nr_context{action = read}
