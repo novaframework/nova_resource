@@ -53,7 +53,7 @@ routes(Resource, Opts) ->
     }.
 
 -doc "Generic handler that dispatches to nova_resource_action.".
--spec handle(module(), atom(), cowboy_req:req()) -> term().
+-spec handle(module(), atom(), map()) -> term().
 handle(Resource, ActionName, Req) ->
     Repo = nova_resource:repo(Resource),
     Actor = maps:get(auth_data, Req, undefined),
