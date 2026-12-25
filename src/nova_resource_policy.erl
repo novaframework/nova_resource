@@ -5,8 +5,9 @@ Evaluates the policies declared in a resource definition.
 An `#nr_policy{}` applies to the action named in `action`, or to every action
 when it is `'_'`. Its `condition` is called as `Condition(Actor, Extra)`.
 For writes it must return `true` to allow; any other value denies. For reads
-it may also return a fun that takes and returns a kura query, which is used
-to narrow the query instead of denying.
+`Extra` is `#{type => read}` and the condition may also return a fun that
+takes and returns a kura query, which is used to narrow the query instead of
+denying.
 
 When no policy matches, access is allowed. When at least one matches and the
 context has no actor (`undefined`), access is denied.
@@ -53,9 +54,9 @@ authorize(Resource, ActionName, Extra, #nr_context{actor = Actor} = _Ctx) ->
 -doc ~"""
 Applies the read policies for the context's action to `Query`.
 
-Each matching condition is called with the actor and `#{}`: `true` keeps the
-query, a fun of arity 1 is applied to the query, and any other value returns
-`{error, forbidden}`. Returns `{ok, Query}` with all filters applied, or
+Each matching condition is called with the actor and `#{type => read}`:
+`true` keeps the query, a fun of arity 1 is applied to the query, and any
+other value returns `{error, forbidden}`. Returns `{ok, Query}` with all filters applied, or
 `{error, forbidden}`.
 """.
 -spec filter_query(module(), term(), #nr_context{}) -> {ok, term()} | {error, forbidden}.
@@ -88,7 +89,7 @@ evaluate_mutation_policies([#nr_policy{condition = Cond} | Rest], Actor, Extra) 
 apply_read_filters([], _Actor, Query) ->
     {ok, Query};
 apply_read_filters([#nr_policy{condition = Cond} | Rest], Actor, Query) ->
-    case Cond(Actor, #{}) of
+    case Cond(Actor, #{type => read}) of
         true ->
             apply_read_filters(Rest, Actor, Query);
         false ->
