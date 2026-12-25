@@ -1,4 +1,11 @@
 -module(nova_resource_aggregate).
+-moduledoc ~"""
+Computes the aggregates declared in a resource definition.
+
+An `#nr_aggregate{}` has a `type` (`count`, `sum`, `avg`, `min` or `max`), a
+`field` (`'*'` is allowed for `count`) and an optional `filter`, which is
+either a kura where condition or a fun taking and returning a kura query.
+""".
 
 -include("nova_resource.hrl").
 -include_lib("kura/include/kura.hrl").
@@ -8,10 +15,20 @@
     compute/4
 ]).
 
+-doc "Same as `compute/4` with empty input.".
 -spec compute(module(), atom(), #nr_context{}) -> {ok, term()} | {error, term()}.
 compute(Resource, AggregateName, Ctx) ->
     compute(Resource, AggregateName, #{}, Ctx).
 
+-doc ~"""
+Computes the aggregate `AggregateName` over `Resource` with the repo in
+`Ctx` and returns the repo's result for the single row, `{ok, Row}`.
+
+Read policies for the action set in `Ctx` are applied first with
+`nova_resource_policy:filter_query/3`. `Input` is ignored. Returns
+`{error, {aggregate_not_found, AggregateName}}` for an unknown name,
+`{error, forbidden}` when a policy denies access, or the repo's error.
+""".
 -spec compute(module(), atom(), map(), #nr_context{}) -> {ok, term()} | {error, term()}.
 compute(Resource, AggregateName, _Input, #nr_context{repo = Repo} = Ctx) ->
     case find_aggregate(Resource, AggregateName) of

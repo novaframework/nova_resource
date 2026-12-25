@@ -1,4 +1,5 @@
 -module(nova_resource_action).
+-moduledoc "Runs a resource action: authorisation, changeset, repo call, notifiers and calculations.".
 
 -include("nova_resource.hrl").
 -include_lib("kura/include/kura.hrl").
@@ -7,6 +8,33 @@
     run/4
 ]).
 
+-doc ~"""
+Runs the action `ActionName` of `Resource` with `Input`, using the repo, actor
+and tenant from `Ctx`. The `resource` and `action` fields of `Ctx` are set by
+this function. When the context has a tenant it is stored with
+`kura_tenant:put_tenant/1` in the calling process.
+
+`Input` keys depend on the action type:
+
+- `create`: `params`, the attributes to cast. Checks the action's policies,
+  builds the changeset with `nova_resource_changeset:build/4`, applies the
+  action's `changes`, inserts, runs notifiers and returns `{ok, Record}` with
+  calculations added.
+- `read`: optional `filter` (one kura where condition or a list of them) and
+  `get` (a primary key value). Policies are applied as query filters with
+  `nova_resource_policy:filter_query/3`. Returns `{ok, [Record]}`, or
+  `{ok, Record}` when `get` is given, with calculations added.
+- `update`: `record`, the stored record, and `params`. Like create, but the
+  policies see `#{record => Record}` and the record is updated.
+- `destroy`: `record`. Checks policies with `#{record => Record}`, deletes it,
+  runs notifiers and returns `{ok, Deleted}` without calculations.
+
+Errors: `{error, {action_not_found, ActionName}}`, `{error, forbidden}` from a
+policy, `{error, Changeset}` when the changeset is invalid,
+`{error, {missing_record, Message}}` for update or destroy without `record`,
+and any error returned by the repo (for example `{error, not_found}` from a
+read with `get`).
+""".
 -spec run(module(), atom(), map(), #nr_context{}) -> {ok, term()} | {error, term()}.
 run(Resource, ActionName, Input, Ctx0) ->
     Ctx = Ctx0#nr_context{resource = Resource, action = ActionName},
