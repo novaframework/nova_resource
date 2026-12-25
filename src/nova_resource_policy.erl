@@ -54,9 +54,9 @@ authorize(Resource, ActionName, Extra, #nr_context{actor = Actor} = _Ctx) ->
 Applies the read policies for the context's action to `Query`.
 
 Each matching condition is called with the actor and `#{}`: `true` keeps the
-query, `false` returns `{error, forbidden}`, and a fun of arity 1 is applied
-to the query. Any other return value crashes. Returns `{ok, Query}` with all
-filters applied, or `{error, forbidden}`.
+query, a fun of arity 1 is applied to the query, and any other value returns
+`{error, forbidden}`. Returns `{ok, Query}` with all filters applied, or
+`{error, forbidden}`.
 """.
 -spec filter_query(module(), term(), #nr_context{}) -> {ok, term()} | {error, forbidden}.
 filter_query(Resource, Query, #nr_context{actor = Actor, action = ActionName} = _Ctx) ->
@@ -94,5 +94,7 @@ apply_read_filters([#nr_policy{condition = Cond} | Rest], Actor, Query) ->
         false ->
             {error, forbidden};
         FilterFun when is_function(FilterFun, 1) ->
-            apply_read_filters(Rest, Actor, FilterFun(Query))
+            apply_read_filters(Rest, Actor, FilterFun(Query));
+        _ ->
+            {error, forbidden}
     end.
