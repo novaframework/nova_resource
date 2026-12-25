@@ -13,3 +13,18 @@ id_test_() ->
 
 id(Req) ->
     nova_resource_api:id(test_post, Req).
+
+routes_test() ->
+    #{prefix := ~"/posts", routes := Routes} = nova_resource_api:routes(test_post, #{}),
+    Paths = lists:sort([{Path, Methods} || {Path, _, #{methods := Methods}} <- Routes]),
+    ?assertEqual(
+        [
+            {~"", [get]},
+            {~"", [post]},
+            {~"/:id", [delete]},
+            {~"/:id", [get]},
+            {~"/:id", [put]},
+            {~"/:id", [put]}
+        ],
+        Paths
+    ).

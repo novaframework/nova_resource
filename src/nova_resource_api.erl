@@ -43,9 +43,9 @@ routes(Resource, Opts) ->
     Security = maps:get(security, Opts, false),
     Plugins = maps:get(plugins, Opts, []),
     Actions = nova_resource:actions(Resource),
-    Routes = lists:filtermap(
+    Routes = lists:flatmap(
         fun(#nr_action{name = Name, type = Type}) ->
-            route_for_action(Resource, Name, Type, Opts)
+            routes_for_action(Resource, Name, Type, Opts)
         end,
         Actions
     ),
@@ -79,18 +79,14 @@ handle(Resource, ActionName, Req) ->
 %% Internal: route generation
 %%----------------------------------------------------------------------
 
-route_for_action(Resource, Name, read, _Opts) ->
+routes_for_action(Resource, Name, Type, _Opts) ->
     Handler = fun(Req) -> handle(Resource, Name, Req) end,
-    {true, {<<>>, Handler, #{methods => [get]}}};
-route_for_action(Resource, Name, create, _Opts) ->
-    Handler = fun(Req) -> handle(Resource, Name, Req) end,
-    {true, {<<>>, Handler, #{methods => [post]}}};
-route_for_action(Resource, Name, update, _Opts) ->
-    Handler = fun(Req) -> handle(Resource, Name, Req) end,
-    {true, {<<"/:id">>, Handler, #{methods => [put]}}};
-route_for_action(Resource, Name, destroy, _Opts) ->
-    Handler = fun(Req) -> handle(Resource, Name, Req) end,
-    {true, {<<"/:id">>, Handler, #{methods => [delete]}}}.
+    [{Path, Handler, #{methods => [Method]}} || {Path, Method} <- paths(Type)].
+
+paths(read) -> [{~"", get}, {~"/:id", get}];
+paths(create) -> [{~"", post}];
+paths(update) -> [{~"/:id", put}];
+paths(destroy) -> [{~"/:id", delete}].
 
 %%----------------------------------------------------------------------
 %% Internal: request handling
