@@ -25,7 +25,8 @@ handler_test_() ->
         fun update/0,
         fun destroy/0,
         fun missing/0,
-        fun fields/0
+        fun fields/0,
+        fun owner_read/0
     ]}.
 
 env() ->
@@ -76,6 +77,12 @@ fields() ->
     ?assertEqual(
         {json, #{~"data" => #{~"title" => ~"t"}}}, Handler(#{bindings => #{~"id" => ~"7"}})
     ).
+
+owner_read() ->
+    rows([#{id => 1, user_id => 42, title => ~"mine"}]),
+    Req = #{auth_data => #{id => 42}},
+    ?assertMatch({json, #{~"data" := [_]}}, nova_resource_api:handle(test_owned, read, Req)),
+    ?assertMatch([{<<"SELECT", _/binary>>, [42]}], queries()).
 
 handle(Action, Req) ->
     nova_resource_api:handle(test_note, Action, Req).
