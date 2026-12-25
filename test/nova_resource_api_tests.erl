@@ -3,8 +3,6 @@
 -include_lib("eunit/include/eunit.hrl").
 
 routes_test() ->
-    #{prefix := ~"/posts", routes := Routes} = nova_resource_api:routes(test_post, #{}),
-    Paths = lists:sort([{Path, Methods} || {Path, _, #{methods := Methods}} <- Routes]),
     ?assertEqual(
         [
             {~"", [get]},
@@ -12,10 +10,23 @@ routes_test() ->
             {~"/:id", [delete]},
             {~"/:id", [get]},
             {~"/:id", [put]},
-            {~"/:id", [put]}
+            {~"/:id/publish", [put]}
         ],
-        Paths
+        paths(test_post)
     ).
+
+secondary_update_test() ->
+    ?assertEqual([{~"/:id", [put]}, {~"/:id/transition", [put]}], paths(test_task)).
+
+unique_test_() ->
+    [
+        ?_assertEqual(lists:usort(paths(R)), paths(R))
+     || R <- [test_post, test_task, test_note, test_owned]
+    ].
+
+paths(Resource) ->
+    #{routes := Routes} = nova_resource_api:routes(Resource, #{}),
+    lists:sort([{Path, Methods} || {Path, _, #{methods := Methods}} <- Routes]).
 
 handler_test_() ->
     {setup, fun env/0, fun unenv/1, [
@@ -26,7 +37,8 @@ handler_test_() ->
         fun destroy/0,
         fun missing/0,
         fun fields/0,
-        fun owner_read/0
+        fun owner_read/0,
+        fun secondary_dispatch/0
     ]}.
 
 env() ->
@@ -83,6 +95,15 @@ owner_read() ->
     Req = #{auth_data => #{id => 42}},
     ?assertMatch({json, #{~"data" := [_]}}, nova_resource_api:handle(test_owned, read, Req)),
     ?assertMatch([{<<"SELECT", _/binary>>, [42]}], queries()).
+
+secondary_dispatch() ->
+    rows([#{id => 1, title => ~"t", status => draft}]),
+    nova_resource:invalidate_cache(test_task),
+    #{routes := Routes} = nova_resource_api:routes(test_task, #{}),
+    [Handler] = [H || {~"/:id/transition", H, _} <- Routes],
+    Req = #{bindings => #{~"id" => ~"1"}, json => #{~"status" => ~"published"}},
+    ?assertMatch({json, #{~"data" := _}}, Handler(Req)),
+    ?assertMatch([_, {<<"UPDATE \"tasks\" SET \"status\"", _/binary>>, _}], queries()).
 
 handle(Action, Req) ->
     nova_resource_api:handle(test_note, Action, Req).
