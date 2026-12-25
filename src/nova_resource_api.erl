@@ -32,6 +32,10 @@ nova_resource_api:routes(my_user_resource, #{
 
 -export([routes/2, handle/3]).
 
+-ifdef(TEST).
+-export([id/2]).
+-endif.
+
 -doc "Generate a Nova route group map for a resource.".
 -spec routes(module(), map()) -> map().
 routes(Resource, Opts) ->
@@ -93,11 +97,13 @@ route_for_action(Resource, Name, destroy, _Opts) ->
 %%----------------------------------------------------------------------
 
 handle_read(Resource, ActionName, Req, Ctx) ->
-    Input =
-        case maps:get(bindings, Req, #{}) of
-            #{id := Id} -> #{get => Id};
-            _ -> #{}
-        end,
+    case id(Resource, Req) of
+        none -> read(Resource, ActionName, #{}, Ctx);
+        {ok, Id} -> read(Resource, ActionName, #{get => Id}, Ctx);
+        error -> {json, 404, #{}, #{<<"error">> => <<"not found">>}}
+    end.
+
+read(Resource, ActionName, Input, Ctx) ->
     Fields = resource_fields(Resource),
     case nova_resource_action:run(Resource, ActionName, Input, Ctx) of
         {ok, Records} when is_list(Records) ->
@@ -128,11 +134,9 @@ handle_create(Resource, ActionName, Req, Ctx) ->
     end.
 
 handle_update(Resource, ActionName, Req, Ctx) ->
-    #{id := Id} = maps:get(bindings, Req, #{}),
     Params = maps:get(json, Req, #{}),
-    Repo = nova_resource:repo(Resource),
     Fields = resource_fields(Resource),
-    case kura_repo_worker:get(Repo, Resource, Id) of
+    case fetch(Resource, Req) of
         {ok, Record} ->
             case
                 nova_resource_action:run(
@@ -150,13 +154,13 @@ handle_update(Resource, ActionName, Req, Ctx) ->
                     {json, 500, #{}, #{<<"error">> => <<"internal error">>}}
             end;
         {error, not_found} ->
-            {json, 404, #{}, #{<<"error">> => <<"not found">>}}
+            {json, 404, #{}, #{<<"error">> => <<"not found">>}};
+        {error, _} ->
+            {json, 500, #{}, #{<<"error">> => <<"internal error">>}}
     end.
 
 handle_destroy(Resource, ActionName, Req, Ctx) ->
-    #{id := Id} = maps:get(bindings, Req, #{}),
-    Repo = nova_resource:repo(Resource),
-    case kura_repo_worker:get(Repo, Resource, Id) of
+    case fetch(Resource, Req) of
         {ok, Record} ->
             case
                 nova_resource_action:run(
@@ -171,7 +175,27 @@ handle_destroy(Resource, ActionName, Req, Ctx) ->
                     {json, 500, #{}, #{<<"error">> => <<"internal error">>}}
             end;
         {error, not_found} ->
-            {json, 404, #{}, #{<<"error">> => <<"not found">>}}
+            {json, 404, #{}, #{<<"error">> => <<"not found">>}};
+        {error, _} ->
+            {json, 500, #{}, #{<<"error">> => <<"internal error">>}}
+    end.
+
+fetch(Resource, Req) ->
+    case id(Resource, Req) of
+        {ok, Id} -> kura_repo_worker:get(nova_resource:repo(Resource), Resource, Id);
+        _ -> {error, not_found}
+    end.
+
+id(Resource, Req) ->
+    case maps:get(bindings, Req, #{}) of
+        #{~"id" := Raw} ->
+            Key = kura_schema:primary_key(Resource),
+            case kura_types:cast(maps:get(Key, kura_schema:field_types(Resource)), Raw) of
+                {ok, Id} -> {ok, Id};
+                {error, _} -> error
+            end;
+        _ ->
+            none
     end.
 
 %%----------------------------------------------------------------------
