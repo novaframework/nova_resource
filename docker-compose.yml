@@ -6,6 +6,11 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: nova_resource_test
     ports:
-      - "5432:5432"
+      - "127.0.0.1:56410:5432"
     tmpfs:
       - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d nova_resource_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 15

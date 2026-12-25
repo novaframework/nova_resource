@@ -5,6 +5,8 @@
 -include_lib("kura/include/kura.hrl").
 -include_lib("nova_resource/include/nova_resource.hrl").
 
+-define(PG_PORT, 56410).
+
 -compile(export_all).
 
 %%====================================================================
@@ -71,18 +73,39 @@ groups() ->
     ].
 
 init_per_suite(Config) ->
-    application:ensure_all_started(pgo),
-    application:set_env(nova_resource, test_repo, #{
-        database => <<"nova_resource_test">>,
-        hostname => <<"localhost">>,
-        port => 5432,
-        username => <<"postgres">>,
-        password => <<"postgres">>,
-        pool_size => 5
+    case gen_tcp:connect("localhost", ?PG_PORT, [], 1000) of
+        {ok, Socket} ->
+            ok = gen_tcp:close(Socket),
+            start_repo(),
+            create_test_tables(),
+            Config;
+        {error, Reason} ->
+            unreachable(Reason)
+    end.
+
+unreachable(Reason) ->
+    Msg = io_lib:format("Postgres not reachable on localhost:~b (~p); run docker compose up -d", [
+        ?PG_PORT, Reason
+    ]),
+    case os:getenv("CI") of
+        false -> {skip, lists:flatten(Msg)};
+        _ -> ct:fail(lists:flatten(Msg))
+    end.
+
+start_repo() ->
+    ok = application:set_env(kura, repos, #{
+        test_repo => #{
+            backend => kura_backend_postgres,
+            host => "localhost",
+            port => ?PG_PORT,
+            database => "nova_resource_test",
+            user => "postgres",
+            password => "postgres",
+            pool_size => 5
+        }
     }),
-    kura_repo_worker:start(test_repo),
-    create_test_tables(),
-    Config.
+    {ok, _} = application:ensure_all_started([minato, kura]),
+    ok = kura_repo_worker:start(test_repo).
 
 end_per_suite(_Config) ->
     drop_test_tables(),
