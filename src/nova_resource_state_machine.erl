@@ -9,7 +9,7 @@ before/after transition callbacks.
 ## Example
 
 ```erlang
--module(order_resource).
+%% order_resource.erl
 -behaviour(nova_resource).
 -include_lib("nova_resource/include/nova_resource.hrl").
 
