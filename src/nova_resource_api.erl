@@ -32,10 +32,6 @@ nova_resource_api:routes(my_user_resource, #{
 
 -export([routes/2, handle/3]).
 
--ifdef(TEST).
--export([id/2]).
--endif.
-
 -doc "Generate a Nova route group map for a resource.".
 -spec routes(module(), map()) -> map().
 routes(Resource, Opts) ->
