@@ -1,4 +1,12 @@
 -module(nova_resource_notifier).
+-moduledoc ~"""
+Dispatches the notifiers declared in a resource definition after a write.
+
+An `#nr_notifier{}` with `type = pubsub` sends `{nova_resource, Action,
+Record}` to every member of the `pg` group named by `target` in the default
+scope. One with `type = callback` calls `target(Action, Record, Context)`,
+which must be a fun of arity 3; other targets are ignored.
+""".
 
 -include("nova_resource.hrl").
 
@@ -6,6 +14,11 @@
     notify/4
 ]).
 
+-doc ~"""
+Runs every notifier whose `action` is `ActionName` or `'_'`, each in its own
+spawned process, and returns `ok` without waiting. Failures in a notifier do
+not reach the caller.
+""".
 -spec notify(module(), atom(), term(), #nr_context{}) -> ok.
 notify(Resource, ActionName, Record, Ctx) ->
     Notifiers = matching_notifiers(Resource, ActionName),

@@ -1,4 +1,16 @@
 -module(nova_resource_policy).
+-moduledoc ~"""
+Evaluates the policies declared in a resource definition.
+
+An `#nr_policy{}` applies to the action named in `action`, or to every action
+when it is `'_'`. Its `condition` is called as `Condition(Actor, Extra)`.
+For writes it must return `true` to allow; any other value denies. For reads
+it may also return a fun that takes and returns a kura query, which is used
+to narrow the query instead of denying.
+
+When no policy matches, access is allowed. When at least one matches and the
+context has no actor (`undefined`), access is denied.
+""".
 
 -include("nova_resource.hrl").
 
@@ -8,6 +20,7 @@
     filter_query/3
 ]).
 
+-doc "Same as `authorize/4` with `Extra = #{}`.".
 -spec authorize(module(), atom(), #nr_context{}) -> ok | {error, forbidden}.
 authorize(Resource, ActionName, #nr_context{actor = Actor} = _Ctx) ->
     Policies = matching_policies(Resource, ActionName),
@@ -20,6 +33,11 @@ authorize(Resource, ActionName, #nr_context{actor = Actor} = _Ctx) ->
             evaluate_mutation_policies(Policies, Actor, #{})
     end.
 
+-doc ~"""
+Checks whether the context's actor may run `ActionName` on `Resource`.
+Every matching policy condition is called with the actor and `Extra` and must
+return `true`. Returns `ok` or `{error, forbidden}`.
+""".
 -spec authorize(module(), atom(), map(), #nr_context{}) -> ok | {error, forbidden}.
 authorize(Resource, ActionName, Extra, #nr_context{actor = Actor} = _Ctx) ->
     Policies = matching_policies(Resource, ActionName),
@@ -32,6 +50,14 @@ authorize(Resource, ActionName, Extra, #nr_context{actor = Actor} = _Ctx) ->
             evaluate_mutation_policies(Policies, Actor, Extra)
     end.
 
+-doc ~"""
+Applies the read policies for the context's action to `Query`.
+
+Each matching condition is called with the actor and `#{}`: `true` keeps the
+query, `false` returns `{error, forbidden}`, and a fun of arity 1 is applied
+to the query. Any other return value crashes. Returns `{ok, Query}` with all
+filters applied, or `{error, forbidden}`.
+""".
 -spec filter_query(module(), term(), #nr_context{}) -> {ok, term()} | {error, forbidden}.
 filter_query(Resource, Query, #nr_context{actor = Actor, action = ActionName} = _Ctx) ->
     Policies = matching_policies(Resource, ActionName),

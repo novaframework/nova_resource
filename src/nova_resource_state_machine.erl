@@ -53,6 +53,7 @@ resource() ->
 
 -export_type([state_machine/0]).
 
+-doc "A state machine configuration created with `new/2`.".
 -opaque state_machine() :: #{
     field := atom(),
     states := [atom()],
