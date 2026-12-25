@@ -2,6 +2,7 @@
 -moduledoc "Runs a resource action: authorisation, changeset, repo call, notifiers and calculations.".
 
 -include("nova_resource.hrl").
+-include_lib("kernel/include/logger.hrl").
 -include_lib("kura/include/kura.hrl").
 
 -export([
@@ -25,7 +26,11 @@ this function. When the context has a tenant it is stored with
   `nova_resource_policy:filter_query/3`. Returns `{ok, [Record]}`, or
   `{ok, Record}` when `get` is given, with calculations added.
 - `update`: `record`, the stored record, and `params`. Like create, but the
-  policies see `#{record => Record}` and the record is updated.
+  policies see `#{record => Record}` and the record is updated. After the
+  save, each fun in the action's `after_save` is called in order as
+  `Hook(Stored, Saved, Ctx)`, before the notifiers run. A hook that raises is
+  logged and skipped: the save is not undone, the remaining hooks still run,
+  and the result is still `{ok, Saved}`.
 - `destroy`: `record`. Checks policies with `#{record => Record}`, deletes it,
   runs notifiers and returns `{ok, Deleted}` without calculations.
 
@@ -128,6 +133,7 @@ run_update(Resource, Action, Input, #nr_context{repo = Repo} = Ctx) ->
                         true ->
                             case kura_repo_worker:update(Repo, CS1) of
                                 {ok, Updated} ->
+                                    after_save(Action, Record, Updated, Ctx),
                                     nova_resource_notifier:notify(
                                         Resource, Action#nr_action.name, Updated, Ctx
                                     ),
@@ -162,6 +168,31 @@ run_destroy(Resource, Action, Input, #nr_context{repo = Repo} = Ctx) ->
                     end
             end
     end.
+
+after_save(#nr_action{name = Name, after_save = Hooks}, Stored, Saved, Ctx) ->
+    lists:foreach(
+        fun(Hook) ->
+            try
+                Hook(Stored, Saved, Ctx)
+            catch
+                Class:Reason:Stacktrace ->
+                    ?LOG_ERROR(#{
+                        what => nova_resource_after_save_failed,
+                        resource => Ctx#nr_context.resource,
+                        action => Name,
+                        class => Class,
+                        reason => Reason,
+                        stacktrace => [strip_args(Frame) || Frame <- Stacktrace]
+                    })
+            end
+        end,
+        Hooks
+    ).
+
+strip_args({Module, Function, Args, Location}) when is_list(Args) ->
+    {Module, Function, length(Args), Location};
+strip_args(Frame) ->
+    Frame.
 
 apply_changes(CS, [], _Ctx) ->
     CS;

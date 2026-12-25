@@ -20,7 +20,8 @@
     changes = [] :: [
         fun((#kura_changeset{}, #nr_context{}) -> #kura_changeset{})
     ],
-    validations = [] :: [fun((#kura_changeset{}) -> #kura_changeset{})]
+    validations = [] :: [fun((#kura_changeset{}) -> #kura_changeset{})],
+    after_save = [] :: [fun((map(), map(), #nr_context{}) -> term())]
 }).
 
 -record(nr_policy, {
