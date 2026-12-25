@@ -24,7 +24,8 @@ handler_test_() ->
         fun read_all/0,
         fun update/0,
         fun destroy/0,
-        fun missing/0
+        fun missing/0,
+        fun fields/0
     ]}.
 
 env() ->
@@ -67,6 +68,14 @@ destroy() ->
 missing() ->
     rows([]),
     ?assertMatch({json, 404, _, _}, handle(destroy, #{bindings => #{~"id" => ~"7"}})).
+
+fields() ->
+    rows([note()]),
+    #{routes := Routes} = nova_resource_api:routes(test_note, #{fields => [title]}),
+    [Handler] = [H || {~"/:id", H, #{methods := [get]}} <- Routes],
+    ?assertEqual(
+        {json, #{~"data" => #{~"title" => ~"t"}}}, Handler(#{bindings => #{~"id" => ~"7"}})
+    ).
 
 handle(Action, Req) ->
     nova_resource_api:handle(test_note, Action, Req).

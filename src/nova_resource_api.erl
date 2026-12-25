@@ -32,7 +32,13 @@ nova_resource_api:routes(my_user_resource, #{
 
 -export([routes/2, handle/3]).
 
--doc "Generate a Nova route group map for a resource.".
+-doc """
+Generate a Nova route group map for a resource.
+
+Options: `prefix` (default `/` followed by the resource's table name),
+`security` (default `false`), `plugins` (default `[]`) and `fields`, the
+record fields included in responses (default `[]`, every field).
+""".
 -spec routes(module(), map()) -> map().
 routes(Resource, Opts) ->
     Prefix = maps:get(prefix, Opts, resource_prefix(Resource)),
@@ -55,6 +61,9 @@ routes(Resource, Opts) ->
 -doc "Generic handler that dispatches to nova_resource_action.".
 -spec handle(module(), atom(), map()) -> term().
 handle(Resource, ActionName, Req) ->
+    handle(Resource, ActionName, Req, []).
+
+handle(Resource, ActionName, Req, Fields) ->
     Repo = nova_resource:repo(Resource),
     Actor = maps:get(auth_data, Req, undefined),
     Ctx = #nr_context{
@@ -65,9 +74,9 @@ handle(Resource, ActionName, Req) ->
     },
     {ok, Action} = nova_resource:action(Resource, ActionName),
     case Action#nr_action.type of
-        read -> handle_read(Resource, ActionName, Req, Ctx);
-        create -> handle_create(Resource, ActionName, Req, Ctx);
-        update -> handle_update(Resource, ActionName, Req, Ctx);
+        read -> handle_read(Resource, ActionName, Req, Ctx, Fields);
+        create -> handle_create(Resource, ActionName, Req, Ctx, Fields);
+        update -> handle_update(Resource, ActionName, Req, Ctx, Fields);
         destroy -> handle_destroy(Resource, ActionName, Req, Ctx)
     end.
 
@@ -75,8 +84,9 @@ handle(Resource, ActionName, Req) ->
 %% Internal: route generation
 %%----------------------------------------------------------------------
 
-routes_for_action(Resource, Name, Type, _Opts) ->
-    Handler = fun(Req) -> handle(Resource, Name, Req) end,
+routes_for_action(Resource, Name, Type, Opts) ->
+    Fields = maps:get(fields, Opts, []),
+    Handler = fun(Req) -> handle(Resource, Name, Req, Fields) end,
     [{Path, Handler, #{methods => [Method]}} || {Path, Method} <- paths(Type)].
 
 paths(read) -> [{~"", get}, {~"/:id", get}];
@@ -88,15 +98,14 @@ paths(destroy) -> [{~"/:id", delete}].
 %% Internal: request handling
 %%----------------------------------------------------------------------
 
-handle_read(Resource, ActionName, Req, Ctx) ->
+handle_read(Resource, ActionName, Req, Ctx, Fields) ->
     case id(Resource, Req) of
-        none -> read(Resource, ActionName, #{}, Ctx);
-        {ok, Id} -> read(Resource, ActionName, #{get => Id}, Ctx);
+        none -> read(Resource, ActionName, #{}, Ctx, Fields);
+        {ok, Id} -> read(Resource, ActionName, #{get => Id}, Ctx, Fields);
         error -> {json, 404, #{}, #{<<"error">> => <<"not found">>}}
     end.
 
-read(Resource, ActionName, Input, Ctx) ->
-    Fields = resource_fields(Resource),
+read(Resource, ActionName, Input, Ctx, Fields) ->
     case nova_resource_action:run(Resource, ActionName, Input, Ctx) of
         {ok, Records} when is_list(Records) ->
             {json, #{<<"data">> => [serialize(R, Fields) || R <- Records]}};
@@ -110,9 +119,8 @@ read(Resource, ActionName, Input, Ctx) ->
             {json, 500, #{}, #{<<"error">> => <<"internal error">>}}
     end.
 
-handle_create(Resource, ActionName, Req, Ctx) ->
+handle_create(Resource, ActionName, Req, Ctx, Fields) ->
     Params = maps:get(json, Req, #{}),
-    Fields = resource_fields(Resource),
     case nova_resource_action:run(Resource, ActionName, #{params => Params}, Ctx) of
         {ok, Record} ->
             {json, 201, #{}, #{<<"data">> => serialize(Record, Fields)}};
@@ -125,9 +133,8 @@ handle_create(Resource, ActionName, Req, Ctx) ->
             {json, 500, #{}, #{<<"error">> => <<"internal error">>}}
     end.
 
-handle_update(Resource, ActionName, Req, Ctx) ->
+handle_update(Resource, ActionName, Req, Ctx, Fields) ->
     Params = maps:get(json, Req, #{}),
-    Fields = resource_fields(Resource),
     case fetch(Resource, Req) of
         {ok, Record} ->
             case
@@ -229,6 +236,3 @@ format_changeset_errors(#kura_changeset{errors = Errors}) ->
 resource_prefix(Resource) ->
     Table = Resource:table(),
     <<"/", Table/binary>>.
-
-resource_fields(_Resource) ->
-    [].
