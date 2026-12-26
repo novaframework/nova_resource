@@ -15,6 +15,19 @@ endpoints for the resource's defined actions.
 | update      | PUT    | /resources/:id          |
 | destroy     | DELETE | /resources/:id          |
 
+These paths belong to the primary action of each type: the action named
+after its type (`update` for update actions, and so on), or the first action
+of that type when none is. Every other action gets the same method with its
+name added, so each route is unique:
+
+| Action Type | Method | Path                       |
+|-------------|--------|----------------------------|
+| read        | GET    | /resources/publish         |
+| read (by id)| GET    | /resources/publish/:id     |
+| create      | POST   | /resources/publish         |
+| update      | PUT    | /resources/:id/publish     |
+| destroy     | DELETE | /resources/:id/publish     |
+
 ## Example
 
 ```erlang
@@ -47,7 +60,7 @@ routes(Resource, Opts) ->
     Actions = nova_resource:actions(Resource),
     Routes = lists:flatmap(
         fun(#nr_action{name = Name, type = Type}) ->
-            routes_for_action(Resource, Name, Type, Opts)
+            routes_for_action(Resource, Name, Type, suffix(Name, Type, Actions), Opts)
         end,
         Actions
     ),
@@ -84,15 +97,28 @@ handle(Resource, ActionName, Req, Fields) ->
 %% Internal: route generation
 %%----------------------------------------------------------------------
 
-routes_for_action(Resource, Name, Type, Opts) ->
+routes_for_action(Resource, Name, Type, Suffix, Opts) ->
     Fields = maps:get(fields, Opts, []),
     Handler = fun(Req) -> handle(Resource, Name, Req, Fields) end,
-    [{Path, Handler, #{methods => [Method]}} || {Path, Method} <- paths(Type)].
+    [{Path, Handler, #{methods => [Method]}} || {Path, Method} <- paths(Type, Suffix)].
 
-paths(read) -> [{~"", get}, {~"/:id", get}];
-paths(create) -> [{~"", post}];
-paths(update) -> [{~"/:id", put}];
-paths(destroy) -> [{~"/:id", delete}].
+suffix(Name, Type, Actions) ->
+    case primary(Type, Actions) of
+        Name -> ~"";
+        _ -> <<"/", (atom_to_binary(Name))/binary>>
+    end.
+
+primary(Type, Actions) ->
+    Names = [N || #nr_action{name = N, type = T} <- Actions, T =:= Type],
+    case lists:member(Type, Names) of
+        true -> Type;
+        false -> hd(Names)
+    end.
+
+paths(read, Suffix) -> [{Suffix, get}, {<<Suffix/binary, "/:id">>, get}];
+paths(create, Suffix) -> [{Suffix, post}];
+paths(update, Suffix) -> [{<<"/:id", Suffix/binary>>, put}];
+paths(destroy, Suffix) -> [{<<"/:id", Suffix/binary>>, delete}].
 
 %%----------------------------------------------------------------------
 %% Internal: request handling
