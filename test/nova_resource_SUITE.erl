@@ -80,16 +80,14 @@ init_per_suite(Config) ->
             create_test_tables(),
             Config;
         {error, Reason} ->
-            unreachable(Reason)
-    end.
-
-unreachable(Reason) ->
-    Msg = io_lib:format("Postgres not reachable on localhost:~b (~p); run docker compose up -d", [
-        ?PG_PORT, Reason
-    ]),
-    case os:getenv("CI") of
-        false -> {skip, lists:flatten(Msg)};
-        _ -> ct:fail(lists:flatten(Msg))
+            Msg = io_lib:format(
+                "Postgres not reachable on localhost:~b (~p); run docker compose up -d",
+                [?PG_PORT, Reason]
+            ),
+            case os:getenv("CI") of
+                false -> {skip, lists:flatten(Msg)};
+                _ -> ct:fail(lists:flatten(Msg))
+            end
     end.
 
 start_repo() ->
